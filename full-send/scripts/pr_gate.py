@@ -18,6 +18,7 @@ Exit codes:
     0  READY   (exact-head reviewer APPROVED, required checks green, 0 unresolved threads, OPEN & MERGEABLE)
     2  WAITING (non-terminal checks, review still running or missing, or mergeable=UNKNOWN)
     1  BLOCKED (failed required check, unresolved threads, CHANGES_REQUESTED, draft, conflicting, closed/merged, or API error)
+   64  usage error (bad arguments)
 
 Requires the GitHub CLI (`gh`), signed in with read access to the repository.
 """
@@ -35,6 +36,7 @@ from typing import Any
 
 GREEN_CONCLUSIONS = {"success", "skipped", "neutral"}
 FAILURE_CONCLUSIONS = {"failure", "timed_out", "action_required", "startup_failure", "stale"}
+EXIT_USAGE = 64
 DITTO_REVIEWER = "ditto-code"
 DEFAULT_REVIEWER = os.environ.get("FULL_SEND_REVIEWER") or DITTO_REVIEWER
 
@@ -85,6 +87,15 @@ def gh_json(args: list[str], *, allow_404: bool = False) -> Any:
 def parse_slurp_pages(text: str) -> list[Any]:
     data = json.loads(text)
     return data if isinstance(data, list) else [data]
+
+
+COMMENT_PAGE_SIZE = 100
+
+
+def comment_pages(count: int, page_size: int = COMMENT_PAGE_SIZE) -> list[int]:
+    """The last two page numbers (oldest first) holding the newest comments."""
+    last = max(1, -(-count // page_size))
+    return [page for page in (last - 1, last) if page >= 1]
 
 
 def bot_matches(login: str, bot_prefix: str) -> bool:
@@ -224,10 +235,14 @@ def evaluate_gate(
     # Check whether the review is currently running (⏳ placeholder on this head or active check run)
     short_sha = sha[:7] if sha else ""
     review_in_progress = False
-    reviewer_word = reviewer_bot.lower().removesuffix("[bot]").split("-")[0]
+    reviewer_name = reviewer_bot.lower().removesuffix("[bot]")
+    review_run_names = {reviewer_name, reviewer_name.replace("-", " ")}
+    if is_ditto:
+        review_run_names.add("ditto review")
+    review_run_names.discard("")
     for cr in latest_runs.values():
-        run_name = (cr.get("name") or "").lower()
-        if reviewer_word and reviewer_word in run_name and cr.get("status") != "completed":
+        run_name = (cr.get("name") or "").strip().lower()
+        if run_name in review_run_names and cr.get("status") != "completed":
             review_in_progress = True
     if not exact_head_approved and not (latest_sha_verdict and latest_sha_verdict.get("state") == "CHANGES_REQUESTED"):
         for cm in reversed(comments or []):
@@ -396,12 +411,13 @@ def fetch_and_evaluate(repo: str, pr_num: int, reviewer_bot: str = DEFAULT_REVIE
         if isinstance(page, list):
             reviews.extend(page)
 
-    # Recent PR issue comments (to detect an in-progress review placeholder)
-    code, out, err = run_gh(["api", "--paginate", "--slurp", f"repos/{repo}/issues/{pr_num}/comments?per_page=100"])
-    if code != 0:
-        raise RuntimeError(f"comments query failed: {err.strip()[:240]}")
+    # Recent PR issue comments (to detect an in-progress review placeholder).
+    # Only the newest ones matter, and this endpoint is oldest-first with no
+    # sort option, so read the last two pages instead of the whole history.
+    comment_count = gh_json(["api", f"repos/{repo}/issues/{pr_num}"]).get("comments") or 0
     comments: list[dict[str, Any]] = []
-    for page in parse_slurp_pages(out):
+    for page_num in comment_pages(int(comment_count)):
+        page = gh_json(["api", f"repos/{repo}/issues/{pr_num}/comments?per_page={COMMENT_PAGE_SIZE}&page={page_num}"])
         if isinstance(page, list):
             comments.extend(page)
 
@@ -476,7 +492,11 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_REVIEWER,
         help="Review bot login whose exact-head approval gates the merge (default: $FULL_SEND_REVIEWER or ditto-code)",
     )
-    args = ap.parse_args(argv)
+    try:
+        args = ap.parse_args(argv)
+    except SystemExit as exc:
+        # argparse exits 2 on a usage error, which would read as WAITING.
+        return EXIT_USAGE if exc.code == 2 else int(exc.code or 0)
     try:
         res = fetch_and_evaluate(args.repo, args.pr, reviewer_bot=args.reviewer_bot)
     except Exception as exc:

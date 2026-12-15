@@ -66,7 +66,7 @@ Check it immediately before merging, in one call, from this skill's directory:
 python3 scripts/pr_gate.py <owner/repo> <pr> --reviewer ditto-code
 ```
 
-Exit 0 is `READY`, 2 is `WAITING`, 1 is `BLOCKED`; the output is five short lines (`--json` for machines). With the Ditto CLI, `heyditto review gate <pr> --repository <owner/repo>` returns the same verdict. Set `FULL_SEND_REVIEWER=<bot-login>` to use another review bot by default.
+Exit 0 is `READY`, 2 is `WAITING`, 1 is `BLOCKED` (64 is a usage error); the output is five short lines (`--json` for machines). With the Ditto CLI, `heyditto review gate <pr> --repository <owner/repo>` returns the same verdict. Set `FULL_SEND_REVIEWER=<bot-login>` to use another review bot by default.
 
 Merge only when all of these hold:
 

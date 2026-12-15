@@ -309,6 +309,10 @@ class FetchTests(unittest.TestCase):
         self.assertTrue(text.startswith("FAIL:"), text)
         self.assertNotIn("Traceback", text)
 
+    def test_fenced_proof_marker_does_not_count(self):
+        body = "Workflow: full-send\n```\nProved by: an example\n```\n"
+        self.assertEqual(outcome(body, "MERGED"), "not_marked")
+
 
 if __name__ == "__main__":
     unittest.main()

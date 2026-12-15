@@ -62,8 +62,20 @@ def workflow_mode(body: str | None) -> str | None:
     a quoted full-stop example does not hide a later full-send line, and a
     quoted full-send example does not turn a full-stop run into a full-send.
     """
-    fence: tuple[str, int] | None = None
     found: list[str] = []
+    for text in unfenced_lines(body):
+        if not text.lower().startswith("workflow:"):
+            continue
+        found.append(text.split(":", 1)[1].strip().lower())
+    if not found:
+        return None
+    return found[-1]
+
+
+def unfenced_lines(body: str | None) -> list[str]:
+    """Stripped lines of `body` that sit outside markdown code fences."""
+    fence: tuple[str, int] | None = None
+    lines: list[str] = []
     for line in (body or "").splitlines():
         text = line.strip()
         fence_char = text[0] if text else ""
@@ -83,12 +95,8 @@ def workflow_mode(body: str | None) -> str | None:
             ):
                 fence = None
             continue
-        if not text.lower().startswith("workflow:"):
-            continue
-        found.append(text.split(":", 1)[1].strip().lower())
-    if not found:
-        return None
-    return found[-1]
+        lines.append(text)
+    return lines
 
 
 def classify(
@@ -105,7 +113,7 @@ def classify(
     pull-request state: MERGED, OPEN, or CLOSED.
     """
     text = body or ""
-    if "Proved by:" not in text:
+    if not any("Proved by:" in line for line in unfenced_lines(text)):
         return "not_marked"
     mode = workflow_mode(text)
     if mode == "full-stop":

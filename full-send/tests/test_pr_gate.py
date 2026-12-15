@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -295,6 +296,33 @@ class PrGateTests(unittest.TestCase):
     def test_another_bots_approval_does_not_count(self):
         res = pr_gate.evaluate_gate(**base_kwargs(reviewer_bot="acme-review"))
         self.assertFalse(res["review"]["exactHeadApproved"])
+
+    def test_unrelated_check_with_reviewer_prefix_is_not_review_progress(self):
+        runs = [
+            {"id": 10, "name": "validate", "status": "completed", "conclusion": "success"},
+            {"id": 11, "name": "ditto-build", "status": "in_progress", "conclusion": None},
+        ]
+        res = pr_gate.evaluate_gate(**base_kwargs(reviews=[], check_runs=runs))
+        self.assertFalse(res["review"]["inProgress"])
+
+    def test_running_ditto_review_check_is_review_progress(self):
+        runs = [
+            {"id": 10, "name": "validate", "status": "completed", "conclusion": "success"},
+            {"id": 11, "name": "Ditto Review", "status": "in_progress", "conclusion": None},
+        ]
+        res = pr_gate.evaluate_gate(**base_kwargs(reviews=[], check_runs=runs))
+        self.assertTrue(res["review"]["inProgress"])
+
+    def test_usage_error_is_not_the_waiting_code(self):
+        with mock.patch("sys.stderr"):
+            self.assertEqual(pr_gate.main(["acme/api", "not-a-number"]), pr_gate.EXIT_USAGE)
+            self.assertNotEqual(pr_gate.main([]), 2)
+
+    def test_comment_pages_reads_only_the_newest_two(self):
+        self.assertEqual(pr_gate.comment_pages(0), [1])
+        self.assertEqual(pr_gate.comment_pages(100), [1])
+        self.assertEqual(pr_gate.comment_pages(101), [1, 2])
+        self.assertEqual(pr_gate.comment_pages(2500), [24, 25])
 
 
 if __name__ == "__main__":
