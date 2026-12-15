@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "organization": "Omni Aura",
+  "date": "December 2026",
+  "abstract": "Prompt to merged pull request with no human in the loop: implement, prove, open the PR, babysit CI and the review bot, and merge only when Ditto Review (or another review bot) approves the exact head commit and required checks are green. Includes a one-call merge-gate checker and an unattended-merge-rate counter.",
+  "references": [
+    "https://heyditto.ai/product/review",
+    "https://github.com/t3dotgg/tstack/tree/1085050/skills"
+  ]
+}
