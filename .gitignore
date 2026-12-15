@@ -35,3 +35,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Extracted documentation examples
 .generated/
+
+# Python
+__pycache__/
+*.pyc
